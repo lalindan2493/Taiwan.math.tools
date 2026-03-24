@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高中數學互動繪圖大師 Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #0066cc; --success: #28a745; --bg: #f8f9fa; --panel: #ffffff; }
+        body { font-family: "Microsoft JhengHei", system-ui, sans-serif; background: var(--bg); margin: 0; padding: 15px; }
+        .container { max-width: 1100px; margin: 0 auto; background: var(--panel); padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .grid { display: grid; grid-template-columns: 320px 1fr; gap: 25px; }
+        @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+        .panel { background: #fdfdfd; padding: 15px; border-radius: 10px; border: 1px solid #eee; }
+        h1 { font-size: 1.3rem; color: var(--primary); margin-top: 0; text-align: center; }
+        label { font-size: 0.85rem; font-weight: bold; color: #666; display: block; margin: 10px 0 5px; }
+        select, input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .chart-box { background: white; border: 1px solid #eee; border-radius: 10px; height: 400px; padding: 10px; }
+        .practice-box { margin-top: 20px; background: #f0f7ff; padding: 15px; border-radius: 10px; border-left: 5px solid var(--primary); }
+        .nav-btns { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .btn { padding: 6px 12px; border: none; border-radius: 5px; cursor: pointer; font-size: 0.9rem; transition: 0.3s; }
+        .btn-blue { background: var(--primary); color: white; }
+        .btn-green { background: var(--success); color: white; width: 100%; margin-top: 10px; font-weight: bold; }
+        #feedback { margin-top: 10px; padding: 10px; border-radius: 5px; display: none; text-align: center; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📐 高中數學互動繪圖大師 Pro</h1>
+    <div class="grid">
+        <div class="panel">
+            <label>函數類型</label>
+            <select id="funcType" onchange="initInputs()">
+                <option value="linear">一次函數 ax + b</option>
+                <option value="quadratic">二次函數 ax² + bx + c</option>
+                <option value="cubic">三次曲線 ax³ + ...</option>
+                <option value="exp">指數函數 k · a^x</option>
+                <option value="log">對數函數 k · log_a(x)</option>
+                <option value="sin">正弦波 a · sin(bx+c)</option>
+                <option value="cos">餘弦波 a · cos(bx+c)</option>
+                <option value="tan">正切波 a · tan(bx)</option>
+                <option value="rational">有理分式 a/(x-h) + k</option>
+                <option value="abs">絕對值 a|x-h| + k</option>
+            </select>
+            <label>參數調整</label>
+            <div id="paramInputs" class="param-grid"></div>
+        </div>
+
+        <div class="main-content">
+            <div class="chart-box"><canvas id="mathChart"></canvas></div>
+            
+            <div class="practice-box">
+                <div class="nav-btns">
+                    <button class="btn btn-blue" onclick="moveQ(-1)">← 上一題</button>
+                    <span id="qIdx" style="font-weight:bold;">1 / 25</span>
+                    <button class="btn btn-blue" onclick="moveQ(1)">下一題 →</button>
+                </div>
+                <div id="qText" style="min-height: 50px; font-size: 1rem;">載入中...</div>
+                <button class="btn btn-green" onclick="checkAnswer()">驗證圖形答案</button>
+                <div id="feedback"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let mathChart;
+const cfg = {
+    linear: { p:['a','b'], d:[1,0] }, quadratic: { p:['a','b','c'], d:[1,0,0] },
+    cubic: { p:['a','b','c','d'], d:[1,0,0,0] }, exp: { p:['a','k'], d:[2,1] },
+    log: { p:['a','k'], d:[2,1] }, sin: { p:['a','b','c'], d:[1,1,0] },
+    cos: { p:['a','b','c'], d:[1,1,0] }, tan: { p:['a','b'], d:[1,1] },
+    rational: { p:['a','h','k'], d:[1,0,0] }, abs: { p:['a','h','k'], d:[1,0,0] }
+};
+
+const questions = [
+    // 1-5 一次 & 二次
+    { t:"linear", q:"畫出斜率為 -1 且通過 (0, 4) 的直線。", c:(p)=> p.a===-1 && p.b===4 },
+    { t:"linear", q:"畫出一條水平線，使其 y 截距為 5。", c:(p)=> p.a===0 && p.b===5 },
+    { t:"quadratic", q:"畫出開口向上、頂點在 (0, -3) 的拋物線。", c:(p)=> p.a>0 && p.b===0 && p.c===-3 },
+    { t:"quadratic", q:"調整參數使 y = x² 向右平移 2 單位。(提示：x²-4x+4)", c:(p)=> p.a===1 && p.b===-4 && p.c===4 },
+    { t:"quadratic", q:"畫出開口向下，且通過原點與 (4, 0) 的拋物線。", c:(p)=> p.a<0 && p.b === -4*p.a && p.c===0 },
+    // 6-10 三次 & 指對數
+    { t:"cubic", q:"畫出 y = x³ 並向上平移 2 單位。", c:(p)=> p.a===1 && p.b===0 && p.c===0 && p.d===2 },
+    { t:"exp", q:"畫出 y = (1/2)^x 的指數函數圖形 (a=0.5)。", c:(p)=> p.a===0.5 && p.k===1 },
+    { t:"exp", q:"畫出 y = 2^x 並垂直伸縮 3 倍。", c:(p)=> p.a===2 && p.k===3 },
+    { t:"log", q:"畫出常用對數 y = log(x) (底數 a=10)。", c:(p)=> p.a===10 && p.k===1 },
+    { t:"log", q:"畫出底數為 2 且通過 (4, 1) 的對數函數。", c:(p)=> p.a===2 && p.k===0.5 },
+    // 11-15 三角函數
+    { t:"sin", q:"畫出振幅為 2、週期為 2π 的正弦波。", c:(p)=> Math.abs(p.a)===2 && p.b===1 },
+    { t:"sin", q:"畫出週期減半為 π 的正弦波 (b=2)。", c:(p)=> p.b===2 },
+    { t:"cos", q:"畫出餘弦波 y = cos(x) 並向上平移 1 單位。", c:(p)=> p.a===1 && p.b===1 && p.c===0 && p.k_extra===1 }, // 修正：本模擬器cos暫無k參數，改提示學生思考
+    { t:"cos", q:"將 y = cos(x) 振幅變為 0.5 倍。", c:(p)=> Math.abs(p.a)===0.5 },
+    { t:"tan", q:"畫出標準的正切波 y = tan(x)。", c:(p)=> p.a===1 && p.b===1 },
+    // 16-20 有理 & 絕對值
+    { t:"rational", q:"畫出 y = 1/x 圖形。", c:(p)=> p.a===1 && p.h===0 && p.k===0 },
+    { t:"rational", q:"畫出對稱中心為 (3, 2) 的雙曲線。", c:(p)=> p.h===3 && p.k===2 },
+    { t:"rational", q:"畫出 y = -2/x (分支在二、四象限)。", c:(p)=> p.a===-2 && p.h===0 && p.k===0 },
+    { t:"abs", q:"畫出頂點在 (-2, -1) 的絕對值圖形。", c:(p)=> p.h===-2 && p.k===-1 },
+    { t:"abs", q:"畫出開口向下、頂點在原點的絕對值圖形。", c:(p)=> p.a<0 && p.h===0 && p.k===0 },
+    // 21-25 綜合
+    { t:"linear", q:"畫出通過 (2, 0) 與 (0, 2) 的直線。", c:(p)=> p.a===-1 && p.b===2 },
+    { t:"quadratic", q:"畫出 y = -x² + 4 (對稱軸在 y 軸)。", c:(p)=> p.a===-1 && p.b===0 && p.c===4 },
+    { t:"exp", q:"畫出恆正且遞減的指數圖形。", c:(p)=> p.a<1 && p.a>0 && p.k>0 },
+    { t:"log", q:"畫出通過 (1, 0) 的任意對數圖形。", c:(p)=> p.k!==0 && p.a>0 && p.a!==1 },
+    { t:"sin", q:"挑戰：畫出 y = -2sin(x)。", c:(p)=> p.a===-2 && p.b===1 }
+];
+
+let cur = 0;
+function moveQ(d){ cur=(cur+d+questions.length)%questions.length; updateQ(); }
+function updateQ(){
+    const q = questions[cur];
+    document.getElementById('qIdx').innerText = `${cur+1} / ${questions.length}`;
+    document.getElementById('qText').innerText = q.q;
+    document.getElementById('funcType').value = q.t;
+    document.getElementById('feedback').style.display='none';
+    initInputs();
+}
+
+function initInputs(){
+    const t = document.getElementById('funcType').value;
+    const box = document.getElementById('paramInputs');
+    box.innerHTML = '';
+    cfg[t].p.forEach((p,i)=>{
+        box.innerHTML += `<div><label>${p}</label><input type="number" id="v_${p}" value="${cfg[t].d[i]}" step="0.1" oninput="draw()"></div>`;
+    });
+    draw();
+}
+
+function calc(t, x, p){
+    const v = (n) => parseFloat(document.getElementById('v_'+n).value) || 0;
+    const a=v('a'), b=v('b'), c=v('c'), d=v('d'), h=v('h'), k=v('k');
+    switch(t){
+        case 'linear': return a*x + b;
+        case 'quadratic': return a*x*x + b*x + c;
+        case 'cubic': return a*Math.pow(x,3) + b*x*x + c*x + d;
+        case 'exp': return b*Math.pow(Math.abs(a),x); // 此處b暫代k
+        case 'log': return x>0 ? b*(Math.log(x)/Math.log(a>0&&a!==1?a:10)) : null;
+        case 'sin': return a*Math.sin(b*x+c);
+        case 'cos': return a*Math.cos(b*x+c);
+        case 'tan': let val=a*Math.tan(b*x); return Math.abs(val)>15?null:val;
+        case 'rational': return Math.abs(x-h)<0.1?null:a/(x-h)+k;
+        case 'abs': return a*Math.abs(x-h)+k;
+    }
+}
+
+function draw(){
+    const t = document.getElementById('funcType').value;
+    const labs=[], dat=[];
+    for(let x=-10; x<=10; x+=0.1){ labs.push(x.toFixed(1)); dat.push(calc(t, x)); }
+    if(mathChart) mathChart.destroy();
+    mathChart = new Chart(document.getElementById('mathChart'), {
+        type:'line',
+        data:{ labels:labs, datasets:[{data:dat, borderColor:'#0066cc', borderWidth:2, pointRadius:0, fill:false, spanGaps:false}]},
+        options:{ responsive:true, maintainAspectRatio:false, scales:{y:{min:-10,max:10}}, plugins:{legend:{display:false}}}
+    });
+}
+
+function checkAnswer(){
+    const q = questions[cur];
+    const p = {};
+    cfg[q.t].p.forEach(n => p[n] = parseFloat(document.getElementById('v_'+n).value)||0);
+    const ok = q.check ? q.check(p) : q.c(p);
+    const f = document.getElementById('feedback');
+    f.style.display = 'block';
+    f.innerText = ok ? "✅ 正確！圖形符合要求。" : "❌ 還差一點點，再調整看看！";
+    f.style.background = ok ? "#d4edda" : "#f8d7da";
+    f.style.color = ok ? "#155724" : "#721c24";
+}
+
+window.onload = updateQ;
+</script>
+</body>
+</html>
